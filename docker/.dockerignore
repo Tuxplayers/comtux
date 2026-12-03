@@ -1,0 +1,30 @@
+# ==============================================================================
+# COMTUX Docker — .dockerignore
+# Heiko Schaefer (TUXPLAYER) | tuxhs.de | CC BY-NC-ND 4.0
+# ==============================================================================
+
+# Backup-Dateien (nicht im Image)
+*.bak
+*.bak_*
+
+# Python Cache
+__pycache__/
+*.pyc
+
+# Datenbank (wird als Volume gemountet)
+comtux.db
+
+# Alte Versionen (nur comtux_3_0.py wird benoetigt)
+comtux_2_*.py
+comtux_2_*.py.bak*
+komtux*.py
+
+# Dokumentation (kein Platz im Container)
+*.pdf
+DOKUMETAT*
+
+# Docker-Verzeichnis selbst (kein rekursiver Build-Kontext)
+docker/
+
+# venv (nicht in Container kopieren — pip install)
+venv/

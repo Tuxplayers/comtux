@@ -1,0 +1,28 @@
+# ==============================================================================
+# PROJEKT      : COMTUX (Communication with TUX) — Docker Requirements
+# DATEI        : requirements.txt
+# AUTOR        : Heiko Schaefer (TUXPLAYER) — tuxhs.de
+# VERSION      : 3.1.1
+# LIZENZ       : GPL-3.0-or-later — (c) 2026 Heiko Schaefer (TUXPLAYER)
+# ZWECK        : Python-Abhaengigkeiten fuer den COMTUX Docker-Container.
+#                Exakt dieselben Pakete wie im lokalen venv.
+# ==============================================================================
+
+# --- Kern: Spracherkennung ---
+faster-whisper>=1.1.0
+
+# --- Audio-Aufnahme (ALSA via PortAudio) ---
+sounddevice>=0.4.6
+numpy>=1.26.0
+scipy>=1.13.0
+
+# --- Bild-/Logo-Verarbeitung (fuer speak()-Statusanzeige und System Tray) ---
+pillow>=10.4.0
+
+# --- System Tray Icon: NICHT im Container (pystray braucht X11 beim Import) ---
+# pystray wird lokal via: pip install pystray --break-system-packages
+# pystray>=0.19.0
+
+# --- TTS: piper via pip (stellt den 'piper' CLI-Befehl bereit) ---
+# Alternativ: piper als Binaer-Release einbinden (leichter, kein onnxruntime)
+# piper-tts>=1.2.0

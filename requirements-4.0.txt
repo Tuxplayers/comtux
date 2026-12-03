@@ -1,0 +1,33 @@
+# ==============================================================================
+# COMTUX 4.0 — zusaetzliche Pakete fuer die Oberflaeche
+# AUTOR: Heiko Schaefer (TUXPLAYER) — comtux.app
+# ==============================================================================
+#
+# Die Pakete von 3.9 (faster-whisper, sounddevice, numpy, scipy, pystray,
+# pillow) legt install.sh an. Hier steht NUR, was fuer den Wechsel auf
+# CustomTkinter dazukommt.
+#
+# Warum eine eigene Datei: 3.9 braucht nichts davon. Wer heute den
+# Sprachassistenten installiert, soll sich keine Oberflaechenbibliothek
+# mit einhandeln, die er nicht benutzt. Erst wenn 4.0 steht, wandert
+# die Zeile in die Hauptliste.
+#
+#     ../venv/bin/python -m pip install \
+#         -r requirements-4.0.txt
+#
+# Alternativ systemweit ueber das AUR: paru -S python-customtkinter
+#
+# Fassung 6.0.0 ist die, gegen die comtux_4_0_test.py geprueft wurde
+# (15.10.2026). Darunter fehlt CTkTabview teilweise; darueber ist
+# ungetestet — darum eine untere Grenze statt einer festen Nummer.
+customtkinter>=6.0.0
+
+# Zieht customtkinter selbst mit. Steht hier, damit beim Lesen klar ist,
+# woher das Paket im venv kommt.
+darkdetect>=0.8.0
+
+# Laufende Prozesse eines Programms gezielt finden und hoeflich beenden
+# (Motor: prozesse_von() / prozesse_beenden() in comtux_kern.py,
+# 07.11.2026). Fehlt psutil, schliesst COMTUX kein Programm aus der
+# Tabelle mehr auf Verdacht.
+psutil>=7.0

@@ -1,0 +1,219 @@
+# ==============================================================================
+# PROJEKT      : COMTUX (Communication with TUX) — Docker Compose
+# DATEI        : docker-compose.yml
+# AUTOR        : Heiko Schaefer (TUXPLAYER) — tuxhs.de
+# VERSION      : 3.3.1
+# DATUM        : 06.10.2026
+# UHRZEIT      : 23:38:00
+# LIZENZ       : GPL-3.0-or-later — (c) 2026 Heiko Schaefer (TUXPLAYER)
+#
+# AENDERUNG    : Produktionsreife (v3.3.0)
+#                - Audio-Uebergabe ueber AUDIO_GID/HOST_UID statt fester
+#                  Werte; laeuft damit auch auf fremden Maschinen.
+#                - Healthcheck prueft Lebendigkeit (frische Status-Datei)
+#                  statt nur den Import von faster_whisper.
+#                - Web-UI hat endlich einen eigenen Healthcheck.
+#                - Piper-Pfad und Ollama-Host konfigurierbar.
+#                - Home Assistant entfernt.
+#
+# SCHNELLSTART :
+#   cp .env.example .env          ← Werte pruefen
+#   getent group audio            ← GID in AUDIO_GID eintragen
+#   mkdir -p models/piper
+#   cp ~/.local/share/piper/*.onnx models/piper/
+#   docker compose up -d
+#   docker compose logs -f        ← Spracherkennung live verfolgen
+#
+# TUXPLAYER-RHODIUM-STANDARD
+# ==============================================================================
+
+services:
+  comtux:
+    build:
+      # Build-Kontext: whisper/ Verzeichnis (Ebene ueber docker/)
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: comtux:3.9-headless
+    container_name: comtux_headless
+    # Kein automatischer Neustart: COMTUX startet und stoppt nur,
+    # wenn der Mensch es sagt. "unless-stopped" hat die Container
+    # nach einem Neustart des Rechners oder des Docker-Dienstes von
+    # selbst wieder hochgefahren.
+    restart: "no"
+    stop_grace_period: 20s
+
+    # --------------------------------------------------------------------------
+    # Audio: PipeWire-Socket vom Host (srw-rw-rw-, world-accessible)
+    # PipeWire erkennt alle Geraete (USB-Interfaces, eingebaut) und liefert
+    # 16000 Hz direkt — kein Resampling, keine Halluzinationen.
+    # Fallback: ALSA /dev/snd (wenn kein PipeWire vorhanden)
+    # --------------------------------------------------------------------------
+    # Audio-Geraete des Hosts. AUDIO_GID muss der GID der Host-Gruppe
+    # "audio" entsprechen (getent group audio), sonst darf der Container
+    # /dev/snd nicht oeffnen. Frueher stand hier fest "996" — das brach
+    # auf jeder Maschine mit abweichender GID.
+    devices:
+      - /dev/snd:/dev/snd
+
+    group_add:
+      - "${AUDIO_GID:-996}"
+
+    # --------------------------------------------------------------------------
+    # Umgebungsvariablen (aus .env Datei — NIEMALS Token direkt hier eintragen)
+    # --------------------------------------------------------------------------
+    env_file:
+      - .env
+
+    environment:
+      PIPER_MODEL_PATH: "/models/piper/de_DE-thorsten-high.onnx"
+      PYTHONUNBUFFERED: "1"
+      # Ohne TZ laeuft der Container in UTC und schreibt Zeitstempel,
+      # die zwei Stunden hinter der Desktop-GUI liegen.
+      TZ: "${TZ:-Europe/Berlin}"
+      # PipeWire: Container nutzt PipeWire-Socket des Hosts
+      # Hugging Face Token (aus .env — verhindert Rate-Limit-Warnungen)
+      HF_TOKEN: "${HF_TOKEN:-}"
+      HUGGINGFACE_TOKEN: "${HF_TOKEN:-}"
+      PIPEWIRE_RUNTIME_DIR: "/run/user/${HOST_UID:-1000}"
+      # Whisper-Modell: medium = bessere Erkennung, mehr RAM (ca. 1.5 GB)
+      COMTUX_WHISPER_MODEL: "medium"
+      # Sounddevice Device-Auswahl: "none" = auto-detect via PipeWire
+      COMTUX_AUDIO_DEVICE: "none"
+      # Status- und Steuer-Datei fuer die Web-UI (shared via /data Volume)
+      COMTUX_STATUS_FILE:  "/data/comtux_status.json"
+      COMTUX_CONTROL_FILE: "/data/comtux_control.json"
+      # Uebergabe der Einstellungen aus der Web-UI (anderer Container)
+      COMTUX_SETTINGS_FILE: "/data/comtux_settings.json"
+      # Sprechtempo: normal | langsam | sehr_langsam (Barrierefreiheit)
+      COMTUX_SPRECHTEMPO: "${COMTUX_SPRECHTEMPO:-langsam}"
+      # Ollama LLM: Host-IP da Container kein localhost:11434 hat
+      OLLAMA_URL: "${OLLAMA_URL:-http://192.168.178.23:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.1:8b}"
+
+    # --------------------------------------------------------------------------
+    # Volumes
+    # --------------------------------------------------------------------------
+    volumes:
+      # PipeWire-Socket: Container nutzt PipeWire des Hosts
+      # Erkennt alle Geraete (USB-Interfaces, Studio 1824c etc.) automatisch
+      - /run/user/${HOST_UID:-1000}/pipewire-0:/run/user/${HOST_UID:-1000}/pipewire-0
+
+      # Piper TTS Binary (selbst-enthaltendes Release mit eigenen Libs)
+      - ${PIPER_BIN:-${HOME}/scripts/tools/voice/piper/piper}:/piper:ro
+
+      # Piper TTS Modelle (de_DE-thorsten-high — menschliche Stimme)
+      - ./models/piper:/models/piper:ro
+
+      # Whisper-Modelle: HuggingFace Cache (Docker-verwaltet, persistent)
+      - comtux_whisper_cache:/root/.cache/huggingface
+
+      # COMTUX Datenbank (einfacher Bind-Mount — Verzeichnis muss existieren)
+      - ./data:/data
+
+      # Optionale Konfiguration: config.json Anpassungen (read-only)
+      # - ./config/config.json:/app/config.json:ro
+
+    # --------------------------------------------------------------------------
+    # Netzwerk: Host-Netzwerk fuer direkten HA-Zugriff (empfohlen fuer LAN)
+    # Alternativ: bridge-Netzwerk mit expliziter IP
+    # --------------------------------------------------------------------------
+    # network_mode: host    ← aktivieren wenn HA per homeassistant.local
+
+    # --------------------------------------------------------------------------
+    # Container-Logs
+    # --------------------------------------------------------------------------
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+        tag: "comtux"
+
+    # --------------------------------------------------------------------------
+    # Health Check: echte Lebendigkeit statt Import-Test.
+    # COMTUX schreibt die Status-Datei alle HEARTBEAT_SEC (30 s) neu — auch
+    # im Leerlauf. Ist sie aelter als 180 s, haengt der Erkennungs-Loop.
+    # --------------------------------------------------------------------------
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json, sys
+          from datetime import datetime
+          try:
+              d = json.load(open("/data/comtux_status.json"))
+              alter = (datetime.now() - datetime.fromisoformat(d["updated"])).total_seconds()
+          except Exception as e:
+              print("Status-Datei nicht lesbar:", e); sys.exit(1)
+          print(f"Status {alter:.0f}s alt")
+          sys.exit(0 if alter < 180 else 1)
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      # Whisper medium braucht beim ersten Start lange zum Laden
+      start_period: 180s
+
+  # --------------------------------------------------------------------------
+  # Web-UI: Browser-Monitor auf Port 7080 (nur auf localhost gebunden)
+  # Start:   docker compose --profile webui up -d
+  # Oeffnen: http://localhost:7080
+  # --------------------------------------------------------------------------
+  comtux-webui:
+    image: comtux:3.9-headless
+    container_name: comtux_webui
+    profiles: ["webui"]
+    # Kein automatischer Neustart: COMTUX startet und stoppt nur,
+    # wenn der Mensch es sagt. "unless-stopped" hat die Container
+    # nach einem Neustart des Rechners oder des Docker-Dienstes von
+    # selbst wieder hochgefahren.
+    restart: "no"
+    stop_grace_period: 10s
+    entrypoint: ["python", "/app/comtux_webui.py"]
+    ports:
+      - "127.0.0.1:7080:7080"
+    environment:
+      COMTUX_STATUS_FILE:  "/data/comtux_status.json"
+      COMTUX_CONTROL_FILE: "/data/comtux_control.json"
+      COMTUX_SETTINGS_FILE: "/data/comtux_settings.json"
+      COMTUX_WEBUI_PORT:   "7080"
+      # Im Container MUSS auf allen Schnittstellen gelauscht werden,
+      # sonst greift die Portfreigabe nicht. Die Begrenzung auf diesen
+      # Rechner macht Docker oben mit "127.0.0.1:7080:7080".
+      COMTUX_WEBUI_HOST:   "0.0.0.0"
+      PYTHONUNBUFFERED:    "1"
+      # Ohne TZ laeuft der Container in UTC und schreibt Zeitstempel,
+      # die zwei Stunden hinter der Desktop-GUI liegen.
+      TZ: "${TZ:-Europe/Berlin}"
+    volumes:
+      # /data muss schreibbar sein: die Web-UI legt hier die Steuer-Datei
+      # fuer den START/STOPP-Schalter ab.
+      - ./data:/data
+    # Der Monitor darf vor COMTUX laufen — er zeigt dann den Platzhalter-
+    # Status an und fuellt sich, sobald die Status-Datei erscheint.
+    depends_on:
+      - comtux
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import urllib.request, sys
+          try:
+              with urllib.request.urlopen("http://127.0.0.1:7080/status", timeout=5) as r:
+                  sys.exit(0 if r.status == 200 else 1)
+          except Exception as e:
+              print("Web-UI nicht erreichbar:", e); sys.exit(1)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+# ------------------------------------------------------------------------------
+# Named Volumes (Docker-verwaltet — keine Host-Verzeichnisse noetig)
+# ------------------------------------------------------------------------------
+volumes:
+  # Whisper-Modelle: Docker legt das Volume automatisch an
+  comtux_whisper_cache:

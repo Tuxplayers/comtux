@@ -1,0 +1,8 @@
+# Geheime Konfiguration — NIEMALS committen
+.env
+
+# Lokale Daten und Cache
+data/
+models/
+__pycache__/
+*.pyc
